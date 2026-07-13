@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SaaS Storage VIP - Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-bg"></div>
+
+    <section id="authSection" class="auth-screen">
+        <div class="auth-card">
+            <div class="auth-brand">
+                <div class="brand-logo"><i data-lucide="database"></i></div>
+                <div>
+                    <h1>SaaS Storage VIP</h1>
+                    <p>Đăng nhập để quản lý ghi chú và tệp trên đám mây.</p>
+                </div>
+            </div>
+
+            <div class="auth-tabs">
+                <button id="tabLogin" class="auth-tab active" onclick="switchAuthMode('login')">Đăng nhập</button>
+                <button id="tabRegister" class="auth-tab" onclick="switchAuthMode('register')">Đăng ký</button>
+            </div>
+
+            <div class="auth-form">
+                <div class="input-field-wrapper">
+                    <i data-lucide="mail" class="field-icon" size="18"></i>
+                    <input id="email" class="form-input" type="email" placeholder="Email của bạn" autocomplete="email">
+                </div>
+                <div class="input-field-wrapper">
+                    <i data-lucide="lock" class="field-icon" size="18"></i>
+                    <input id="password" class="form-input" type="password" placeholder="Mật khẩu" autocomplete="current-password">
+                </div>
+                <button id="btnAuthAction" class="btn btn-primary btn-block" onclick="handleAuthSubmit()">Đăng nhập</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== Modal: Bảo mật / trạng thái 2FA ===== -->
+    <div id="securityModal" class="modal-overlay" onclick="if(event.target===this) closeModal('securityModal')">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3><i data-lucide="shield-check" size="18"></i> Bảo mật tài khoản</h3>
+                <button class="icon-btn" onclick="closeModal('securityModal')"><i data-lucide="x" size="18"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="security-row">
+                    <div>
+                        <strong>Xác thực 2 bước (Google Authenticator)</strong>
+                        <p id="mfaStatusText" class="muted-text">Đang kiểm tra trạng thái...</p>
+                    </div>
+                    <span id="mfaStatusBadge" class="mfa-badge off">Đang tắt</span>
+                </div>
+                <button id="btnEnableMfa" class="btn btn-primary btn-block" type="button" onclick="startMfaEnroll()">
+                    Bật xác thực 2 bước
+                </button>
+                <button id="btnDisableMfa" class="btn btn-danger btn-block" type="button" style="display:none;" onclick="disableMfa()">
+                    Tắt xác thực 2 bước
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Modal: Bật 2FA - Quét QR + xác nhận mã ===== -->
+    <div id="mfaEnrollModal" class="modal-overlay" onclick="if(event.target===this) closeModal('mfaEnrollModal')">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3><i data-lucide="qr-code" size="18"></i> Quét mã QR</h3>
+                <button class="icon-btn" onclick="closeModal('mfaEnrollModal')"><i data-lucide="x" size="18"></i></button>
+            </div>
+            <div class="modal-body">
+                <p class="muted-text">Mở app <strong>Google Authenticator</strong>, chọn "Quét mã QR" và quét hình bên dưới. Nếu không quét được, nhập mã thủ công.</p>
+                <div id="mfaQrHolder" class="mfa-qr-holder"></div>
+                <div id="mfaSecretHolder" class="mfa-secret-holder"></div>
+                <div class="input-field-wrapper" style="margin-top:14px;">
+                    <i data-lucide="key-round" class="field-icon" size="18"></i>
+                    <input id="mfaEnrollCode" class="form-input" type="text" inputmode="numeric" maxlength="6" placeholder="Nhập mã 6 số để xác nhận">
+                </div>
+                <button id="btnConfirmMfaEnroll" class="btn btn-primary btn-block" type="button" onclick="confirmMfaEnroll()">
+                    Xác nhận &amp; Bật
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Modal: Nhập mã 2FA khi đăng nhập ===== -->
+    <div id="mfaChallengeModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3><i data-lucide="shield-check" size="18"></i> Xác thực 2 bước</h3>
+            </div>
+            <div class="modal-body">
+                <p class="muted-text">Mở Google Authenticator và nhập mã 6 số hiện tại để hoàn tất đăng nhập.</p>
+                <div class="input-field-wrapper">
+                    <i data-lucide="key-round" class="field-icon" size="18"></i>
+                    <input id="mfaLoginCode" class="form-input" type="text" inputmode="numeric" maxlength="6" placeholder="Mã xác thực 6 số" autocomplete="one-time-code">
+                </div>
+                <button id="btnConfirmMfaLogin" class="btn btn-primary btn-block" type="button" onclick="confirmMfaLogin()">
+                    Xác nhận
+                </button>
+                <button class="btn btn-outline btn-block" type="button" onclick="cancelMfaLogin()">
+                    Huỷ, đăng xuất
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <main id="dashboardSection" class="dashboard-shell" style="display:none;">
+        <aside class="sidebar">
+            <div>
+                <div class="sidebar-brand">
+                    <div class="brand-logo"><i data-lucide="database"></i></div>
+                    <div>
+                        <h2>SaaS Storage VIP</h2>
+                    </div>
+                </div>
+
+                <nav class="sidebar-nav">
+                    <button class="nav-item active" onclick="showOverview(this, 'topbarArea')">
+                        <i data-lucide="file-text" size="18"></i>
+                        <span>Tổng quan</span>
+                    </button>
+                    <button class="nav-item" onclick="showOverview(this, 'storageListCard')">
+                        <i data-lucide="notebook-tabs" size="18"></i>
+                        <span>Ghi chú &amp; Tệp</span>
+                    </button>
+                    <button class="nav-item" onclick="showOverview(this, 'composerSection'); focusCreateForm();">
+                        <i data-lucide="folder" size="18"></i>
+                        <span>Danh mục</span>
+                    </button>
+                    <button class="nav-item" onclick="showOverview(this); toggleAiChat(true);">
+                        <i data-lucide="sparkles" size="18"></i>
+                        <span>AI Assistant</span>
+                    </button>
+                    <button class="nav-item" onclick="openTrashView(this)">
+                        <i data-lucide="trash-2" size="18"></i>
+                        <span>Thùng rác</span>
+                        <span id="trashCountBadge" class="nav-badge" style="display:none;">0</span>
+                    </button>
+                    <button class="nav-item" onclick="openSecurityModal()">
+                        <i data-lucide="shield-check" size="18"></i>
+                        <span>Bảo mật</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="sidebar-bottom">
+                <div class="usage-card">
+                    <div class="usage-title">Đã dùng</div>
+                    <div id="sidebarStorageRing" class="sidebar-ring" style="--progress:0;">
+                        <div class="sidebar-ring-center">
+                            <strong id="sidebarUsedStorage">0 MB</strong>
+                            <span>/ 100 MB</span>
+                        </div>
+                    </div>
+                    <div id="sidebarUsagePercent" class="usage-percent">0%</div>
+                    <button class="btn btn-outline btn-block" type="button">Nâng cấp gói</button>
+                </div>
+
+                <div class="profile-card">
+                    <div class="profile-avatar" id="sidebarAvatar">U</div>
+                    <div class="profile-meta">
+                        <span>Xin chào</span>
+                        <strong id="sidebarUserName">Người dùng</strong>
+                    </div>
+                    <i data-lucide="chevron-down" size="16"></i>
+                </div>
+            </div>
+        </aside>
+
+        <section class="main-area">
+            <header class="topbar" id="topbarArea">
+                <div class="topbar-left">
+                    <h1 id="welcome">Xin chào</h1>
+                    <p id="currentDateText">Hôm nay</p>
+                </div>
+                <div class="topbar-actions">
+                    <button class="icon-btn" type="button" onclick="focusSearch()" title="Tìm kiếm">
+                        <i data-lucide="search" size="19"></i>
+                    </button>
+                    <button class="icon-btn" type="button" onclick="toggleTheme()" id="themeToggle" title="Đổi giao diện">
+                        <span id="themeIcon"><i data-lucide="moon" size="19"></i></span>
+                    </button>
+                    <div class="notification-wrap">
+                        <button id="notificationButton" class="icon-btn has-badge" type="button"
+                                onclick="toggleNotifications(event)" title="Thông báo"
+                                aria-label="Mở thông báo" aria-expanded="false" aria-controls="notificationPanel">
+                            <i data-lucide="bell" size="19"></i>
+                            <span id="notificationBadge" class="notif-badge" style="display:none;">0</span>
+                        </button>
+
+                        <div id="notificationPanel" class="notification-panel" role="dialog" aria-label="Thông báo">
+                            <div class="notification-panel-header">
+                                <div>
+                                    <h3>Thông báo</h3>
+                                    <p id="notificationSummary">Không có thông báo mới</p>
+                                </div>
+                                <button class="notification-read-all" type="button" onclick="markAllNotificationsRead(event)">
+                                    Đánh dấu đã đọc
+                                </button>
+                            </div>
+                            <div id="notificationList" class="notification-list">
+                                <div class="notification-empty">Đang tải thông báo...</div>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="btnLogoutHeader" class="icon-btn" type="button" onclick="dangXuat()" title="Đăng xuất">
+                        <i data-lucide="log-out" size="19"></i>
+                    </button>
+                </div>
+            </header>
+
+            <section id="adminDashboard" class="admin-dashboard overview-section" style="display:none;">
+                <div class="admin-grid">
+                    <div class="admin-card"><span>Tổng User</span><strong id="tongUser">0</strong></div>
+                    <div class="admin-card"><span>Tổng File</span><strong id="tongFile">0</strong></div>
+                    <div class="admin-card"><span>Tổng Notes</span><strong id="tongNote">0</strong></div>
+                    <div class="admin-card"><span>User dùng nhiều nhất</span><strong id="topUser">-</strong></div>
+                </div>
+            </section>
+
+            <section class="stats-grid overview-section">
+                <div class="stat-card">
+                    <div class="stat-icon green"><i data-lucide="notebook-tabs" size="22"></i></div>
+                    <div class="stat-content">
+                        <span>Tổng ghi chú</span>
+                        <strong id="statTotalNotes">0</strong>
+                        <small>Ghi chú</small>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon blue"><i data-lucide="folder-closed" size="22"></i></div>
+                    <div class="stat-content">
+                        <span>Tổng tệp</span>
+                        <strong id="statTotalFiles">0</strong>
+                        <small>Tệp tin</small>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon orange"><i data-lucide="chart-pie" size="22"></i></div>
+                    <div class="stat-content">
+                        <span>Đã dùng</span>
+                        <strong id="statUsedStorage">0 MB</strong>
+                        <small>Dung lượng</small>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon mint"><i data-lucide="timer-reset" size="22"></i></div>
+                    <div class="stat-content">
+                        <span>Còn lại</span>
+                        <strong id="statRemainingStorage">100 MB</strong>
+                        <small>Dung lượng</small>
+                    </div>
+                </div>
+            </section>
+
+            <section class="content-card composer-card overview-section" id="composerSection">
+                <div class="card-head">
+                    <h2>Tạo mới / Lưu dữ liệu</h2>
+                </div>
+
+                <input id="txtTitle" type="hidden">
+
+                <div class="composer-grid">
+                    <div class="form-group">
+                        <label for="txtCategory">Danh mục</label>
+                        <select id="txtCategory" class="plain-input select-input">
+                            <option value="">Chọn danh mục (tùy chọn)</option>
+                            <option value="công việc">Công việc</option>
+                            <option value="học tập">Học tập</option>
+                            <option value="sáng tạo">Sáng tạo</option>
+                            <option value="khác">Khác</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="fileInput">Tệp đính kèm</label>
+                        <div id="fileDropZone" class="file-drop-zone">
+                            <label class="file-drop-label" for="fileInput">
+                                <i data-lucide="cloud-upload" size="18"></i>
+                                <span>Chọn tệp hoặc kéo thả vào đây</span>
+                            </label>
+                            <input id="fileInput" type="file" hidden onchange="handleFileSelect()">
+                            <div id="selectedFilePreview" class="selected-file-preview" style="display:none;">
+                                <div class="selected-file-left">
+                                    <span class="selected-file-icon"><i data-lucide="file" size="18"></i></span>
+                                    <div class="selected-file-meta">
+                                        <strong id="fileNameLabel">Tên tệp</strong>
+                                        <small id="fileSizeLabel"></small>
+                                    </div>
+                                </div>
+                                <button id="btnRemoveFile" class="remove-file-btn" type="button" onclick="clearFileSelection(event)">
+                                    <i data-lucide="x" size="15"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group form-group-full">
+                        <label for="txtNoiDung">Nội dung ghi chú</label>
+                        <div class="textarea-wrap">
+                            <textarea id="txtNoiDung" placeholder="Nhập nội dung cần lưu trữ vào đây..."></textarea>
+                            <div class="char-counter" id="charCount">0 ký tự</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="composer-footer">
+                    <div class="composer-left-actions">
+                        <button id="btnAiSuggest" class="btn btn-soft" type="button" onclick="goiYDanhMucAI()">
+                            <i data-lucide="sparkles" size="16"></i>
+                            Gợi ý danh mục AI
+                        </button>
+                        <button id="cancelEditBtn" class="btn btn-neutral" type="button" onclick="cancelEdit()" style="display:none;">
+                            <i data-lucide="x" size="16"></i>
+                            Hủy chỉnh sửa
+                        </button>
+                    </div>
+                    <button id="submitBtn" class="btn btn-primary save-btn" type="button" onclick="luuDuLieu()">
+                        <i data-lucide="save" size="16"></i>
+                        Lưu dữ liệu
+                    </button>
+                </div>
+            </section>
+
+            <section class="content-card storage-list-card overview-section" id="storageListCard">
+                <div class="filter-bar">
+                    <div class="search-box">
+                        <i data-lucide="search" size="18"></i>
+                        <input id="searchInput" type="text" class="search-input" placeholder="Tìm kiếm ghi chú hoặc tệp...">
+                        <span class="search-shortcut">⌘ K</span>
+                    </div>
+
+                    <select id="toolbarCategory" class="toolbar-select">
+                        <option value="all">Tất cả danh mục</option>
+                        <option value="công việc">Công việc</option>
+                        <option value="học tập">Học tập</option>
+                        <option value="sáng tạo">Sáng tạo</option>
+                        <option value="khác">Khác</option>
+                    </select>
+
+                    <select id="sortSelect" class="toolbar-select">
+                        <option value="newest">Mới nhất</option>
+                        <option value="oldest">Cũ nhất</option>
+                        <option value="az">A - Z</option>
+                        <option value="za">Z - A</option>
+                        <option value="size_desc">Dung lượng giảm dần</option>
+                    </select>
+
+                    <button class="icon-btn view-btn" type="button" onclick="scrollToSection('storageListCard')" title="Làm mới vị trí xem">
+                        <i data-lucide="list-filter" size="18"></i>
+                    </button>
+                </div>
+
+                <div id="danhSachItems" class="group-list">
+                    <div class="empty-state">Đang tải dữ liệu...</div>
+                </div>
+            </section>
+
+            <section id="trashSection" class="content-card trash-section" style="display:none;">
+                <div class="trash-header">
+                    <div>
+                        <div class="trash-title-row">
+                            <span class="trash-title-icon"><i data-lucide="trash-2" size="20"></i></span>
+                            <h2>Thùng rác</h2>
+                            <span id="trashHeaderCount" class="count-pill">0 mục</span>
+                        </div>
+                        <p>Các mục đã xóa vẫn được giữ lại cho đến khi bạn xóa vĩnh viễn.</p>
+                    </div>
+                    <div class="trash-header-actions">
+                        <button class="btn btn-neutral" type="button" onclick="showOverview(null, 'storageListCard')">
+                            <i data-lucide="arrow-left" size="16"></i> Quay lại
+                        </button>
+                        <button id="emptyTrashBtn" class="btn btn-danger" type="button" onclick="lamRongThungRac()">
+                            <i data-lucide="trash-2" size="16"></i> Làm trống thùng rác
+                        </button>
+                    </div>
+                </div>
+
+                <div class="trash-toolbar">
+                    <div class="search-box">
+                        <i data-lucide="search" size="18"></i>
+                        <input id="trashSearchInput" type="text" class="search-input" placeholder="Tìm trong thùng rác...">
+                    </div>
+                    <select id="trashSortSelect" class="toolbar-select">
+                        <option value="deleted_newest">Xóa gần đây</option>
+                        <option value="deleted_oldest">Xóa lâu nhất</option>
+                        <option value="az">A - Z</option>
+                    </select>
+                </div>
+
+                <div id="trashItems" class="trash-list">
+                    <div class="empty-state">Đang tải thùng rác...</div>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <section id="adminPanel" class="admin-panel" style="display:none;"></section>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <button id="aiChatFab" class="ai-chat-fab" type="button" onclick="toggleAiChat()" title="Mở trợ lý AI">
+        <i data-lucide="message-circle" size="23"></i>
+    </button>
+
+    <div id="aiChatPanel" class="ai-chat-panel">
+        <div class="ai-chat-header">
+            <h4><i data-lucide="sparkles" size="16"></i> Trợ lý AI kho lưu trữ</h4>
+            <button class="ai-chat-close" type="button" onclick="toggleAiChat(false)">
+                <i data-lucide="x" size="18"></i>
+            </button>
+        </div>
+        <div id="aiChatMessages" class="ai-chat-messages">
+            <div class="ai-msg assistant">Xin chào! Hãy hỏi mình bất cứ điều gì về các ghi chú hoặc tệp bạn đã lưu.</div>
+        </div>
+        <div class="ai-chat-input-row">
+            <textarea id="aiChatInput" placeholder="Nhập câu hỏi..." onkeydown="handleAiChatEnter(event)"></textarea>
+            <button id="aiChatSendBtn" class="ai-chat-send-btn" type="button" onclick="guiTinNhanAI()">
+                <i data-lucide="send" size="18"></i>
+            </button>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
