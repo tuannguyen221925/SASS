@@ -421,6 +421,13 @@ async function startMfaEnroll() {
     const button = document.getElementById("btnEnableMfa");
     setButtonLoading(button, true, "Đang tạo mã...");
     try {
+        // Dọn các factor "unverified" còn sót lại từ lần bấm dở trước đó, tránh lỗi "friendly name already exists".
+        const { data: existing } = await supabaseClient.auth.mfa.listFactors();
+        const leftovers = (existing?.totp || []).filter(f => f.status !== "verified");
+        for (const f of leftovers) {
+            await supabaseClient.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+        }
+
         const { data, error } = await supabaseClient.auth.mfa.enroll({ factorType: "totp" });
         if (error) throw error;
 
